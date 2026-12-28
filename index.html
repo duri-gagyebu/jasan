@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#eaf0fb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" integrity="sha384-GIdEBaqGN9mNkDkMkzMHW8EKUqtpPIe/sLj1X7DIrnc9uPtLROJgmuDlh+3rBw0j" crossorigin="anonymous">
+<link rel="stylesheet" href="style.css">
+<title>내 자산</title>
+</head>
+<body>
+<main>
+  <div id="error" role="alert" hidden><span id="errorText"></span><button id="retry" type="button">다시 시도</button></div>
+
+  <section id="home" hidden>
+    <header class="monthbar"><h1 tabindex="-1">내 자산</h1></header>
+    <div id="homeBody" aria-live="polite"></div>
+  </section>
+
+  <section id="list" class="page tab" hidden>
+    <header class="monthbar">
+      <button id="prev" class="icon" aria-label="이전 달"></button>
+      <h1 id="month" tabindex="-1"></h1>
+      <button id="next" class="icon" aria-label="다음 달"></button>
+    </header>
+    <div id="listBody" aria-live="polite"></div>
+  </section>
+
+  <section id="assets" class="page tab" hidden>
+    <header class="monthbar"><h1 tabindex="-1">계좌와 대출</h1></header>
+    <div id="assetsBody" aria-live="polite"></div>
+    <button id="accountAdd" class="secondary" type="button">계좌나 대출 더하기</button>
+  </section>
+
+  <section id="entry" class="page" hidden>
+    <header><button class="icon back" aria-label="뒤로"></button><button id="entryRemove" class="text end" type="button">삭제</button></header>
+    <h1 id="entryTitle" tabindex="-1"></h1>
+    <span class="label" id="typeLabel">구분</span>
+    <div id="type" class="segment" role="group" aria-labelledby="typeLabel"></div>
+    <label for="amountInput">금액</label>
+    <input id="amountInput" inputmode="numeric" autocomplete="off" placeholder="0">
+    <div id="fromBox"><span class="label" id="fromLabel">어디에서 나갔나요?</span><div id="from" class="chips" role="group" aria-labelledby="fromLabel"></div></div>
+    <div id="toBox"><span class="label" id="toLabel">어디로 들어왔나요?</span><div id="to" class="chips" role="group" aria-labelledby="toLabel"></div></div>
+    <div id="interestBox"><label for="interestInput">이 가운데 이자</label><input id="interestInput" inputmode="numeric" autocomplete="off" placeholder="0"><p id="interestHint" class="hint"></p></div>
+    <div id="categoryBox"><span class="label" id="categoryLabel">분류</span><div id="category" class="chips" role="group" aria-labelledby="categoryLabel"></div><p id="categoryHint" class="hint"></p></div>
+    <label for="memo">내용</label>
+    <input id="memo" maxlength="100" autocomplete="off" placeholder="안 적어도 돼요">
+    <div class="row"><div><label for="date">날짜</label><input id="date" type="date"></div><div><label for="time">시간</label><input id="time" type="time"></div></div>
+    <p id="oldHint" class="hint"></p>
+    <button id="entrySave" class="primary" type="button">저장하기</button>
+  </section>
+
+  <section id="account" class="page" hidden>
+    <header><button class="icon back" aria-label="뒤로"></button><button id="accountRemove" class="text end" type="button">삭제</button></header>
+    <h1 id="accountTitle" tabindex="-1"></h1>
+    <div id="kindBox"><span class="label" id="kindLabel">종류</span><div id="kind" class="chips" role="group" aria-labelledby="kindLabel"></div></div>
+    <label for="nameInput">이름</label>
+    <input id="nameInput" maxlength="20" autocomplete="off" placeholder="예: 신한 월급통장">
+    <p class="hint">계좌번호는 적지 마세요.</p>
+    <label for="balanceInput" id="balanceLabel"></label>
+    <input id="balanceInput" inputmode="numeric" autocomplete="off" placeholder="0">
+    <div id="signBox"><span class="label" id="signLabel">지금 잔액은</span><div id="sign" class="segment" role="group" aria-labelledby="signLabel"></div></div>
+    <p id="balanceHint" class="hint"></p>
+    <div id="limitBox"><label for="limitInput">한도</label><input id="limitInput" inputmode="numeric" autocomplete="off" placeholder="0"></div>
+    <div id="rateBox"><label for="rateInput">금리 (연 %)</label><input id="rateInput" inputmode="decimal" autocomplete="off" placeholder="예: 4.2"></div>
+    <div id="payDayBox"><label for="payDayInput">매달 갚는 날</label><input id="payDayInput" inputmode="numeric" autocomplete="off" placeholder="예: 25"></div>
+    <button id="accountSave" class="primary" type="button">저장하기</button>
+  </section>
+
+  <section id="settings" class="page tab" hidden>
+    <h1 tabindex="-1">연결 설정</h1>
+    <p class="hint">설치할 때 복사해 둔 두 가지를 붙여 넣어 주세요. 이 폰에만 저장돼요.</p>
+    <label for="url">웹 앱 주소</label>
+    <input id="url" type="url" autocomplete="off" placeholder="https://script.google.com/…/exec">
+    <label for="token">토큰</label>
+    <input id="token" type="password" autocomplete="off">
+    <button id="saveSettings" class="primary" type="button">연결하기</button>
+  </section>
+
+  <div id="dock" hidden>
+    <nav id="nav" aria-label="메뉴"></nav>
+    <button id="add" class="plus-button" type="button" aria-label="거래 적기"></button>
+  </div>
+
+  <dialog id="confirm" aria-labelledby="confirmTitle">
+    <h2 id="confirmTitle"></h2>
+    <p class="hint">삭제하면 되돌릴 수 없어요.</p>
+    <div class="row"><button id="no" class="secondary" type="button">닫기</button><button id="yes" class="primary danger" type="button">삭제하기</button></div>
+  </dialog>
+  <div id="toast" role="status"></div>
+</main>
+<script src="calc.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
