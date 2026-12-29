@@ -71,6 +71,14 @@
     <button id="accountSave" class="primary" type="button">저장하기</button>
   </section>
 
+  <section id="alert" class="page" hidden>
+    <header><button class="icon back" aria-label="뒤로"></button><button id="alertRemove" class="text end" type="button">삭제</button></header>
+    <h1 id="alertTitle" tabindex="-1"></h1>
+    <p id="alertText" class="tile"></p>
+    <div id="alertBox"><span class="label" id="alertLabel">계좌</span><div id="alertAccounts" class="chips" role="group" aria-labelledby="alertLabel"></div></div>
+    <p id="alertHint" class="hint"></p>
+  </section>
+
   <section id="settings" class="page tab" hidden>
     <h1 tabindex="-1">연결 설정</h1>
     <p class="hint">설치할 때 복사해 둔 두 가지를 붙여 넣어 주세요. 이 폰에만 저장돼요.</p>

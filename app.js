@@ -1,6 +1,6 @@
 (() => {
 const $ = id => document.getElementById(id);
-const PAGES = ['home', 'list', 'assets', 'entry', 'account', 'settings'];
+const PAGES = ['home', 'list', 'assets', 'entry', 'account', 'alert', 'settings'];
 const TABS = [['home', '홈'], ['list', '거래'], ['assets', '자산'], ['settings', '설정']];
 const TYPES = ['출금', '입금', '이체'], KINDS = ['통장', '마이너스통장', '증권', '대출'], SIGNS = ['마이너스', '플러스'];
 const clock = () => new Date().toLocaleString('sv-SE', {timeZone: 'Asia/Seoul'});
@@ -25,14 +25,14 @@ const ICONS = {
 };
 const svg = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 
-let cfg = {}, data = null, month = thisMonth(), draft = {}, account = {}, loadNo = 0, removing = null;
+let cfg = {}, data = null, month = thisMonth(), draft = {}, account = {}, notice = {}, loadNo = 0, removing = null;
 const connected = () => !!(cfg.url && cfg.token);
 const find = id => data.accounts.find(a => a.id === id);
 
 /* 화면 이동: 휴대폰의 뒤로 가기 버튼도 똑같이 동작하게 history를 쓴다 */
 const depth = () => history.state?.depth || 0;
 function show(page) {
-  if (page === 'entry' && !draft.id || page === 'account' && !account.id) page = 'home'; // 새로 고치면 적던 것이 없다
+  if (page === 'entry' && !draft.id || page === 'account' && !account.id || page === 'alert' && !notice.id) page = 'home'; // 새로 고치면 적던 것이 없다
   PAGES.forEach(p => { $(p).hidden = p !== page; });
   $('error').hidden = true;
   if (page === 'home' && month !== thisMonth()) { month = thisMonth(); render(); load(); } // 홈은 늘 이번 달이다
@@ -93,18 +93,32 @@ function render() {
   renderAssets();
   if (month === thisMonth()) renderHome(m, list);
 }
+/* 은행 알림 가운데 사람이 정해 줘야 하는 것 */
+function todo(list) {
+  const alerts = data.alerts || [], seen = alerts.filter((x, i) => !x.key || alerts.findIndex(y => y.key === x.key) === i), odd = list.filter(x => x.id && x.category === '미분류');
+  if (!seen.length && !odd.length) return '';
+  return `<div class="panel"><h2>확인할 거래</h2>${seen.map(x => `<button class="item" type="button" data-alert="${esc(x.id)}"><span><strong>${x.key ? `${esc(x.key)} 계좌를 골라 주세요` : '읽지 못한 알림이에요'}</strong><small>${esc(x.key ? `알림 ${alerts.filter(y => y.key === x.key).length}개가 기다리고 있어요` : x.text)}</small></span></button>`).join('')}${odd.map(row).join('')}</div>`;
+}
+function openAlert(x) {
+  notice = x;
+  $('alertTitle').textContent = x.key ? `${x.key} 알림은 어느 계좌인가요?` : '읽지 못한 알림';
+  $('alertText').textContent = x.text; $('alertBox').hidden = !x.key;
+  $('alertAccounts').innerHTML = pickAccount(data.accounts.filter(a => ['통장', '마이너스통장'].includes(a.kind) && !a.key), '');
+  $('alertHint').textContent = x.key ? '한 번만 고르면 다음부터 자동으로 적어요. 목록에 없으면 자산에서 계좌를 먼저 등록해 주세요.' : '필요하면 거래로 직접 적은 뒤 이 알림은 삭제해 주세요.';
+  open('alert');
+}
 function renderHome(m, list) {
   const g = Calc.groups(data.accounts), b = data.before, diff = b && g.net - b.net;
   if (!data.accounts.length) { $('homeBody').innerHTML = '<div class="tile"><p class="empty"><b>계좌부터 등록해 주세요</b>통장, 주식, 대출의 지금 금액을 적으면 순자산이 보여요</p><button class="primary" type="button" data-go="account">계좌 등록하기</button></div>' + warning(); return; }
   $('homeBody').innerHTML = `<div class="tile hero"><div class="tile-top"><p class="caption">순자산</p>${b ? `<span id="pill"${diff < 0 ? ' class="warn"' : ''}>${dayName(b.date).replace(/ \(.*/, '')}보다 ${diff < 0 ? '' : '+'}${won(diff)}</span>` : ''}</div><p class="total">${big(g.net)}</p></div>
-    <div class="bento">${[['통장', g.cash, 'assets'], ['주식', g.stock, 'assets'], ['대출', g.debt, 'assets'], ['이번 달 쓴 돈', m.spent, 'list']].map(([name, n, go]) => `<button class="tile" type="button" data-go="${go}"><span class="tile-top">${name}</span><b${n < 0 ? ' class="debt"' : ''}>${big(n)}</b></button>`).join('')}</div>${warning()}
+    <div class="bento">${[['통장', g.cash, 'assets'], ['주식', g.stock, 'assets'], ['대출', g.debt, 'assets'], ['이번 달 쓴 돈', m.spent, 'list']].map(([name, n, go]) => `<button class="tile" type="button" data-go="${go}"><span class="tile-top">${name}</span><b${n < 0 ? ' class="debt"' : ''}>${big(n)}</b></button>`).join('')}</div>${warning()}${todo(list)}
     <div class="panel"><h2>최근 거래</h2>${list.slice(0, 5).map(row).join('') || '<p class="hint">이번 달 거래가 아직 없어요.</p>'}${list.length > 5 ? '<button class="more" type="button" data-go="list">모두 보기</button>' : ''}</div>`;
 }
 function renderAssets() {
   $('assetsBody').innerHTML = KINDS.map(kind => {
     const list = data.accounts.filter(a => a.kind === kind); if (!list.length) return '';
     return `<div class="panel"><h2>${kind}<span>${won(Calc.sum(list, a => a.balance))}</span></h2>${list.map(a => {
-      const small = [a.limit && `남은 한도 ${won(a.limit + Math.min(0, a.balance))}`, a.rate && `연 ${a.rate}%`, a.payDay && `매달 ${a.payDay}일`].filter(Boolean).join(' · ') || `${dayName(a.baseAt.slice(0, 10))}에 맞춤`;
+      const small = [a.limit && `남은 한도 ${won(a.limit + Math.min(0, a.balance))}`, a.rate && `연 ${a.rate}%`, a.payDay && `매달 ${a.payDay}일`, a.key && `${a.key} 알림`].filter(Boolean).join(' · ') || `${dayName(a.baseAt.slice(0, 10))}에 맞춤`;
       return `<button class="item" type="button" data-id="${esc(a.id)}"><span><strong>${esc(a.name)}</strong><small>${esc(small)}</small></span><span class="money${a.balance < 0 ? ' debt' : ''}">${won(a.balance)}</span></button>`;
     }).join('')}</div>`;
   }).join('') || '<p class="empty"><b>아직 등록한 계좌가 없어요</b>지금 금액만 적으면 돼요</p>';
@@ -156,7 +170,7 @@ function renderAccount() {
 const on = (id, selector, run) => { $(id).onclick = e => { const b = e.target.closest(selector); if (b) run(b); }; };
 const reopen = b => { const x = data.items.find(x => x.id === b.dataset.id); if (x) openEntry(x); }; // 다른 달을 불러오는 중이면 없을 수 있다
 on('nav', 'button', b => goTab(b.dataset.page));
-on('homeBody', 'button', b => b.dataset.go === 'account' ? openAccount() : b.dataset.go ? goTab(b.dataset.go) : reopen(b));
+on('homeBody', 'button', b => b.dataset.alert ? openAlert(data.alerts.find(x => x.id === b.dataset.alert)) : b.dataset.go === 'account' ? openAccount() : b.dataset.go ? goTab(b.dataset.go) : reopen(b));
 on('listBody', 'button', reopen);
 on('assetsBody', 'button', b => openAccount(find(b.dataset.id)));
 $('accountAdd').onclick = () => data && openAccount();
@@ -202,9 +216,11 @@ $('accountSave').onclick = () => busy($('accountSave'), '저장하고 있어요'
   await done('저장했어요');
 });
 
+on('alertAccounts', 'button', b => busy(b, '적고 있어요', async () => { await api('link', {id: b.dataset.id, key: notice.key}); await done('계좌를 이었어요'); }));
 const ask = (action, id, title) => { removing = {action, id}; $('confirmTitle').textContent = title; $('confirm').showModal(); };
 $('entryRemove').onclick = () => ask('itemDelete', draft.id, '이 거래를 삭제할까요?');
 $('accountRemove').onclick = () => ask('accountDelete', account.id, '이 계좌를 삭제할까요?');
+$('alertRemove').onclick = () => ask('alertDelete', notice.id, '이 알림을 삭제할까요?');
 $('no').onclick = () => $('confirm').close();
 $('yes').onclick = () => busy($('yes'), '삭제하고 있어요', async () => {
   try { await api(removing.action, {id: removing.id}); } catch (e) { $('confirm').close(); throw e; }
@@ -218,7 +234,7 @@ $('saveSettings').onclick = () => busy($('saveSettings'), '연결하고 있어�
   cfg = next; localStorage.setItem('asset-config', JSON.stringify(cfg));
   goTab('home'); show('home'); toast('연결했어요'); await load();
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && connected() && $('entry').hidden && $('account').hidden && $('settings').hidden) { if (!$('home').hidden) month = thisMonth(); load(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && connected() && $('entry').hidden && $('account').hidden && $('alert').hidden && $('settings').hidden) { if (!$('home').hidden) month = thisMonth(); load(); } });
 
 try { cfg = JSON.parse(localStorage.getItem('asset-config')) || {}; } catch {}
 history.replaceState({page: 'home', depth: 0}, '');
