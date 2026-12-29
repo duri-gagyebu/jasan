@@ -71,6 +71,22 @@
     <button id="accountSave" class="primary" type="button">저장하기</button>
   </section>
 
+  <section id="holding" class="page" hidden>
+    <header><button class="icon back" aria-label="뒤로"></button><button id="holdingRemove" class="text end" type="button">삭제</button></header>
+    <h1 id="holdingTitle" tabindex="-1"></h1>
+    <span class="label" id="marketLabel">시장</span>
+    <div id="market" class="segment" role="group" aria-labelledby="marketLabel"></div>
+    <label for="codeInput">종목 코드</label>
+    <input id="codeInput" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <p id="codeHint" class="hint"></p>
+    <label for="stockName">종목 이름</label>
+    <input id="stockName" maxlength="40" autocomplete="off" placeholder="예: 삼성전자">
+    <div class="row"><div><label for="qtyInput">수량</label><input id="qtyInput" inputmode="decimal" autocomplete="off" placeholder="0"></div><div><label for="avgInput" id="avgLabel"></label><input id="avgInput" inputmode="decimal" autocomplete="off" placeholder="0"></div></div>
+    <div id="cashBox"><label for="cashInput">이 계좌의 예수금</label><input id="cashInput" inputmode="numeric" autocomplete="off" placeholder="0"><p class="hint">주식은 이제 현재가로 계산해요. 주식을 뺀 현금만 적어 주세요.</p></div>
+    <p id="holdingHint" class="hint">사거나 팔았으면 계좌의 예수금도 맞춰 주세요.</p>
+    <button id="holdingSave" class="primary" type="button">저장하기</button>
+  </section>
+
   <section id="alert" class="page" hidden>
     <header><button class="icon back" aria-label="뒤로"></button><button id="alertRemove" class="text end" type="button">삭제</button></header>
     <h1 id="alertTitle" tabindex="-1"></h1>

@@ -1,8 +1,8 @@
 (() => {
 const $ = id => document.getElementById(id);
-const PAGES = ['home', 'list', 'assets', 'entry', 'account', 'alert', 'settings'];
+const PAGES = ['home', 'list', 'assets', 'entry', 'account', 'holding', 'alert', 'settings'];
 const TABS = [['home', '홈'], ['list', '거래'], ['assets', '자산'], ['settings', '설정']];
-const TYPES = ['출금', '입금', '이체'], KINDS = ['통장', '마이너스통장', '증권', '대출'], SIGNS = ['마이너스', '플러스'];
+const TYPES = ['출금', '입금', '이체'], KINDS = ['통장', '마이너스통장', '증권', '대출'], SIGNS = ['마이너스', '플러스'], MARKETS = ['국내', '미국'];
 const clock = () => new Date().toLocaleString('sv-SE', {timeZone: 'Asia/Seoul'});
 const thisMonth = () => clock().slice(0, 7);
 const addMonth = (m, n) => { const [y, mm] = m.split('-').map(Number); return new Date(Date.UTC(y, mm - 1 + n, 1)).toISOString().slice(0, 7); };
@@ -25,14 +25,14 @@ const ICONS = {
 };
 const svg = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 
-let cfg = {}, data = null, month = thisMonth(), draft = {}, account = {}, notice = {}, loadNo = 0, removing = null;
+let cfg = {}, data = null, month = thisMonth(), draft = {}, account = {}, holding = {}, notice = {}, loadNo = 0, removing = null;
 const connected = () => !!(cfg.url && cfg.token);
 const find = id => data.accounts.find(a => a.id === id);
 
 /* 화면 이동: 휴대폰의 뒤로 가기 버튼도 똑같이 동작하게 history를 쓴다 */
 const depth = () => history.state?.depth || 0;
 function show(page) {
-  if (page === 'entry' && !draft.id || page === 'account' && !account.id || page === 'alert' && !notice.id) page = 'home'; // 새로 고치면 적던 것이 없다
+  if (page === 'entry' && !draft.id || page === 'account' && !account.id || page === 'holding' && !holding.id || page === 'alert' && !notice.id) page = 'home'; // 새로 고치면 적던 것이 없다
   PAGES.forEach(p => { $(p).hidden = p !== page; });
   $('error').hidden = true;
   if (page === 'home' && month !== thisMonth()) { month = thisMonth(); render(); load(); } // 홈은 늘 이번 달이다
@@ -81,7 +81,10 @@ function row(x) {
   return `<button class="item" type="button" data-id="${esc(x.id)}"><span><strong>${esc(x.memo || (move ? '이체' : x.category))}</strong><small>${esc(small)}</small></span><span class="money ${move ? 'mute' : x.type === '입금' ? 'plus' : ''}">${x.type === '입금' ? '+' : ''}${won(x.type === '출금' ? -x.amount : x.amount)}</span></button>`;
 }
 const all = () => [...data.items, ...data.ledger.items].sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
-const warning = () => data.ledger.error ? `<p class="tile warn-tile">${esc(data.ledger.error)}. 쓴 돈에 카드 지출이 빠져 있어요.</p>` : '';
+const owned = id => (data.holdings || []).filter(h => h.account === id);
+const unpriced = () => { const names = (data.holdings || []).filter(h => h.won === null).map(h => h.name); return names.length ? `<p class="tile warn-tile">${esc(names.join(', '))}의 가격을 아직 읽지 못했어요. 주식 금액에서 빠져 있어요.</p>` : ''; };
+const warning = () => unpriced() + ledgerWarning();
+const ledgerWarning = () => data.ledger.error ? `<p class="tile warn-tile">${esc(data.ledger.error)}. 쓴 돈에 카드 지출이 빠져 있어요.</p>` : '';
 
 function render() {
   $('month').textContent = `${month.slice(0, 4) === thisMonth().slice(0, 4) ? '' : month.slice(0, 4) + '년 '}${Number(month.slice(5))}월 거래`;
@@ -114,13 +117,19 @@ function renderHome(m, list) {
     <div class="bento">${[['통장', g.cash, 'assets'], ['주식', g.stock, 'assets'], ['대출', g.debt, 'assets'], ['이번 달 쓴 돈', m.spent, 'list']].map(([name, n, go]) => `<button class="tile" type="button" data-go="${go}"><span class="tile-top">${name}</span><b${n < 0 ? ' class="debt"' : ''}>${big(n)}</b></button>`).join('')}</div>${warning()}${todo(list)}
     <div class="panel"><h2>최근 거래</h2>${list.slice(0, 5).map(row).join('') || '<p class="hint">이번 달 거래가 아직 없어요.</p>'}${list.length > 5 ? '<button class="more" type="button" data-go="list">모두 보기</button>' : ''}</div>`;
 }
+/* 종목 한 줄: 수익률은 증권 앱처럼 그 나라 돈으로 계산한다 */
+function stock(h) {
+  const us = !h.code.startsWith('KRX:'), rate = h.price && h.avg ? (h.price / h.avg - 1) * 100 : null;
+  const small = [`${h.qty.toLocaleString('ko-KR', {maximumFractionDigits: 6})}주`, h.price === null ? '가격을 아직 못 읽었어요' : us ? '$' + h.price.toLocaleString('en-US', {maximumFractionDigits: 2}) : won(h.price), rate === null ? '' : `${rate < 0 ? '−' : '+'}${Math.abs(rate).toFixed(1)}%`, h.old && `${dayName(h.old).replace(/ \(.*/, '')} 가격`].filter(Boolean).join(' · ');
+  return `<button class="item sub" type="button" data-holding="${esc(h.id)}"><span><strong>${esc(h.name)}</strong><small>${esc(small)}</small></span><span class="money">${h.won === null ? '–' : won(h.won)}</span></button>`;
+}
 function renderAssets() {
-  $('assetsBody').innerHTML = KINDS.map(kind => {
+  $('assetsBody').innerHTML = unpriced() + KINDS.map(kind => {
     const list = data.accounts.filter(a => a.kind === kind); if (!list.length) return '';
     return `<div class="panel"><h2>${kind}<span>${won(Calc.sum(list, a => a.balance))}</span></h2>${list.map(a => {
-      const small = [a.limit && `남은 한도 ${won(a.limit + Math.min(0, a.balance))}`, a.rate && `연 ${a.rate}%`, a.payDay && `매달 ${a.payDay}일`, a.key && `${a.key} 알림`].filter(Boolean).join(' · ') || `${dayName(a.baseAt.slice(0, 10))}에 맞춤`;
-      return `<button class="item" type="button" data-id="${esc(a.id)}"><span><strong>${esc(a.name)}</strong><small>${esc(small)}</small></span><span class="money${a.balance < 0 ? ' debt' : ''}">${won(a.balance)}</span></button>`;
-    }).join('')}</div>`;
+      const small = [a.limit && `남은 한도 ${won(a.limit + Math.min(0, a.balance))}`, a.rate && `연 ${a.rate}%`, a.payDay && `매달 ${a.payDay}일`, a.key && `${a.key} 알림`, owned(a.id).length && `예수금 ${won(a.cash)}`].filter(Boolean).join(' · ') || `${dayName(a.baseAt.slice(0, 10))}에 맞춤`;
+      return `<button class="item" type="button" data-id="${esc(a.id)}"><span><strong>${esc(a.name)}</strong><small>${esc(small)}</small></span><span class="money${a.balance < 0 ? ' debt' : ''}">${won(a.balance)}</span></button>${owned(a.id).map(stock).join('')}${kind === '증권' ? `<button class="more" type="button" data-add="${esc(a.id)}">${esc(a.name)}에 종목 더하기</button>` : ''}`;
+    }).join('')}${kind === '증권' && (data.holdings || []).length ? `<p class="hint">국내 주가는 약 20분 늦어요.${data.usd ? ` 1달러 ${data.usd.toLocaleString('ko-KR', {maximumFractionDigits: 2})}원으로 계산했어요.` : ''}</p>` : ''}</div>`;
   }).join('') || '<p class="empty"><b>아직 등록한 계좌가 없어요</b>지금 금액만 적으면 돼요</p>';
 }
 
@@ -155,16 +164,30 @@ function openAccount(a) {
   account.sign = a && a.balance >= 0 ? '플러스' : '마이너스';
   $('accountTitle').textContent = a ? '계좌 고치기' : '계좌 등록';
   $('accountRemove').hidden = !a; $('kindBox').hidden = !!a;
-  $('nameInput').value = account.name; $('balanceInput').value = a ? Math.abs(a.balance).toLocaleString('ko-KR') : '';
+  $('nameInput').value = account.name; $('balanceInput').value = a ? Math.abs(a.cash ?? a.balance).toLocaleString('ko-KR') : '';
   $('limitInput').value = comma(account.limit); $('rateInput').value = account.rate || ''; $('payDayInput').value = account.payDay || '';
   renderAccount(); open('account');
 }
 function renderAccount() {
   const k = account.kind, minus = k === '마이너스통장', loan = k === '대출';
   $('kind').innerHTML = buttons(KINDS, k); $('sign').innerHTML = buttons(SIGNS, account.sign);
-  $('balanceLabel').textContent = loan ? '남은 원금' : k === '증권' ? '지금 평가 금액 (주식 + 예수금)' : '지금 잔액';
-  $('balanceHint').textContent = k === '증권' ? '주가 자동 반영은 다음 단계에서 넣어요. 그때까지는 가끔 맞춰 주세요.' : '금액을 바꾸면 지금 시각의 잔액으로 맞춰요. 이전 거래는 그대로 남아요.';
+  $('balanceLabel').textContent = loan ? '남은 원금' : owned(account.id).length ? '예수금' : k === '증권' ? '지금 평가 금액 (주식 + 예수금)' : '지금 잔액';
+  $('balanceHint').textContent = owned(account.id).length ? '주식은 종목별 현재가로 계산해요. 주식을 뺀 현금만 적어 주세요.' : k === '증권' ? '저장한 뒤 종목을 더하면 주가가 자동으로 반영돼요.' : '금액을 바꾸면 지금 시각의 잔액으로 맞춰요. 이전 거래는 그대로 남아요.';
   $('signBox').hidden = $('limitBox').hidden = !minus; $('rateBox').hidden = !minus && !loan; $('payDayBox').hidden = !loan;
+}
+/* 종목 적기 */
+function openHolding(h, accountId) {
+  holding = h ? {...h, saved: true} : {id: crypto.randomUUID(), account: accountId, code: 'KRX:', name: '', qty: 0, avg: 0};
+  holding.market = MARKETS[holding.code.startsWith('KRX:') ? 0 : 1];
+  $('holdingTitle').textContent = h ? '종목 고치기' : '종목 더하기'; $('holdingRemove').hidden = !h;
+  $('codeInput').value = holding.code.replace('KRX:', ''); $('stockName').value = holding.name; $('qtyInput').value = holding.qty || ''; $('avgInput').value = holding.avg || ''; $('cashInput').value = '';
+  $('cashBox').hidden = !!owned(holding.account).length; $('holdingHint').hidden = !$('cashBox').hidden;
+  renderHolding(); open('holding');
+}
+function renderHolding() {
+  const us = holding.market === '미국';
+  $('market').innerHTML = buttons(MARKETS, holding.market); $('avgLabel').textContent = `평균 매수가 (${us ? '달러' : '원'})`; $('codeInput').placeholder = us ? '예: AMD' : '예: 005930';
+  $('codeHint').textContent = us ? '저장한 뒤 가격이 증권 앱과 많이 다르면 이름만 같은 다른 상품이에요. NASDAQ:, NYSE:, NYSEARCA:, BATS: 가운데 맞는 것을 앞에 붙여 주세요.' : '숫자와 영문 6자리예요. 증권 앱의 종목 화면에 나와요.';
 }
 
 const on = (id, selector, run) => { $(id).onclick = e => { const b = e.target.closest(selector); if (b) run(b); }; };
@@ -172,7 +195,7 @@ const reopen = b => { const x = data.items.find(x => x.id === b.dataset.id); if 
 on('nav', 'button', b => goTab(b.dataset.page));
 on('homeBody', 'button', b => b.dataset.alert ? openAlert(data.alerts.find(x => x.id === b.dataset.alert)) : b.dataset.go === 'account' ? openAccount() : b.dataset.go ? goTab(b.dataset.go) : reopen(b));
 on('listBody', 'button', reopen);
-on('assetsBody', 'button', b => openAccount(find(b.dataset.id)));
+on('assetsBody', 'button', b => b.dataset.add ? openHolding(null, b.dataset.add) : b.dataset.holding ? openHolding(data.holdings.find(h => h.id === b.dataset.holding)) : openAccount(find(b.dataset.id)));
 $('accountAdd').onclick = () => data && openAccount();
 $('add').onclick = () => openEntry();
 $('add').innerHTML = svg('plus'); $('prev').innerHTML = svg('left'); $('next').innerHTML = svg('right');
@@ -193,7 +216,7 @@ on('category', 'button', b => { draft.category = b.textContent; renderEntry(); }
 const money = (id, run) => { $(id).oninput = () => { $(id).value = $(id).value.replace(/\D/g, '') === '' ? '' : typed(id).toLocaleString('ko-KR'); run?.(); }; };
 money('amountInput', () => { draft.amount = typed('amountInput'); renderEntry(); });
 money('interestInput', () => { draft.interest = typed('interestInput'); draft.manual = true; renderEntry(); });
-money('balanceInput'); money('limitInput');
+money('balanceInput'); money('limitInput'); money('cashInput');
 $('date').onchange = () => { draft.date = $('date').value; renderEntry(); };
 $('time').onchange = () => { draft.time = $('time').value; renderEntry(); };
 // 저장하면 이번 달 잔액이 바뀌므로 보던 달을 다시 불러온다
@@ -211,15 +234,24 @@ $('accountSave').onclick = () => busy($('accountSave'), '저장하고 있어요'
   if (!$('balanceInput').value) throw Error('금액을 적어 주세요. 없으면 0을 적어 주세요');
   if (Number.isNaN(rate)) throw Error('금리는 4.2처럼 숫자로 적어 주세요');
   const balance = n && (loan || (minus && account.sign === '마이너스')) ? -n : n;
-  await api('account', {id: account.id, keep: !!account.saved && balance === account.balance, account: {name: $('nameInput').value.trim(), kind: k, balance,
+  await api('account', {id: account.id, keep: !!account.saved && balance === (account.cash ?? account.balance), account: {name: $('nameInput').value.trim(), kind: k, balance,
     limit: minus ? typed('limitInput') : 0, rate: minus || loan ? rate : 0, payDay: loan ? typed('payDayInput') : 0}});
   await done('저장했어요');
 });
 
+on('market', 'button', b => { holding.market = b.textContent; renderHolding(); });
+$('holdingSave').onclick = () => busy($('holdingSave'), '저장하고 있어요', async () => {
+  const read = id => Number($(id).value.replace(/,/g, '').trim() || 0), qty = read('qtyInput'), avg = read('avgInput'), code = $('codeInput').value.trim().toUpperCase();
+  if (Number.isNaN(qty) || Number.isNaN(avg)) throw Error('수량과 가격은 숫자로 적어 주세요');
+  if (!$('cashBox').hidden && !$('cashInput').value) throw Error('이 계좌의 예수금을 적어 주세요. 없으면 0을 적어 주세요');
+  await api('holding', {id: holding.id, cash: typed('cashInput'), holding: {account: holding.account, code: (holding.market === '국내' ? 'KRX:' : '') + code, name: $('stockName').value.trim(), qty, avg}});
+  await done('저장했어요');
+});
 on('alertAccounts', 'button', b => busy(b, '적고 있어요', async () => { await api('link', {id: b.dataset.id, key: notice.key}); await done('계좌를 이었어요'); }));
 const ask = (action, id, title) => { removing = {action, id}; $('confirmTitle').textContent = title; $('confirm').showModal(); };
 $('entryRemove').onclick = () => ask('itemDelete', draft.id, '이 거래를 삭제할까요?');
 $('accountRemove').onclick = () => ask('accountDelete', account.id, '이 계좌를 삭제할까요?');
+$('holdingRemove').onclick = () => ask('holdingDelete', holding.id, '이 종목을 삭제할까요?');
 $('alertRemove').onclick = () => ask('alertDelete', notice.id, '이 알림을 삭제할까요?');
 $('no').onclick = () => $('confirm').close();
 $('yes').onclick = () => busy($('yes'), '삭제하고 있어요', async () => {
@@ -234,7 +266,7 @@ $('saveSettings').onclick = () => busy($('saveSettings'), '연결하고 있어�
   cfg = next; localStorage.setItem('asset-config', JSON.stringify(cfg));
   goTab('home'); show('home'); toast('연결했어요'); await load();
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && connected() && $('entry').hidden && $('account').hidden && $('alert').hidden && $('settings').hidden) { if (!$('home').hidden) month = thisMonth(); load(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && connected() && $('entry').hidden && $('account').hidden && $('holding').hidden && $('alert').hidden && $('settings').hidden) { if (!$('home').hidden) month = thisMonth(); load(); } });
 
 try { cfg = JSON.parse(localStorage.getItem('asset-config')) || {}; } catch {}
 history.replaceState({page: 'home', depth: 0}, '');

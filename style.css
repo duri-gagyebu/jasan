@@ -174,3 +174,6 @@ dialog .secondary,dialog .row{margin-top:20px}
 .page>.primary:last-child{margin-top:auto}
 #amountInput,#balanceInput{font-size:28px;font-weight:800}
 #alertText{margin:14px 0 0}
+.item.sub{min-height:52px;padding-left:34px}
+.item.sub strong{font-size:15px;font-weight:600}
+.item.sub .money{font-size:15px}
